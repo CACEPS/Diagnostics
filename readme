@@ -1,0 +1,227 @@
+# Replication package
+
+**Green Industry Diagnostics for Late Industrialising Economies: Method and Evidence from Bangladesh**
+
+---
+
+## 1. What this package reproduces
+
+Everything in the manuscript that comes from the computable general equilibrium
+model or from the benchmark social accounting matrix.
+
+| Manuscript item | Produced by | Output file |
+| --- | --- | --- |
+| Table 2, aggregate outcomes 2050 | `bd_run.py` | `output/bd_macro.csv` |
+| Table 4, policy propagation index | `bd_linkage.py` | `output/table4_propagation_index.csv` |
+| Figure 1, emission trajectories | `bd_run.py` | `output/bd_macro.csv` |
+| Table S1 Panel B, CGE calibration | `bd_calib.py` | console |
+| Table S2, linkage structure | `bd_linkage.py` | `output/tableS2_linkage.csv` |
+| Table S6, Leontief inverse | `bd_linkage.py` | `output/tableS6_leontief_inverse.csv` |
+| Table S7, multipliers and Ghosh sums | `bd_linkage.py` | `output/tableS7_multipliers.csv` |
+| Figures S1 to S3, baseline paths | `bd_run.py` | `output/bd_macro.csv` |
+| **Figure S4, where the levy lands** | `make_figures.py` | `output/figS4_energy_cost_share.png` |
+| **Figure S5, sectoral output** | `make_figures.py` | `output/figS5_sectoral_output.png` |
+| **Figure S6, external balance** | `make_figures.py` | `output/figS6_external_balance.png` |
+| Note S9 limitations, diagnostics | `bd_diag.py` | console |
+
+### What this package does **not** reproduce
+
+The reduced form transmission diagnostic was built separately and its model file
+is not in this package. The following items therefore cannot be regenerated here:
+
+- Main text **Table 3**, the diagnostic experiments A, B, B2, C, TAU2, TAU3, FULL, BOTH
+- Main text **Figure 2**, reach against stringency
+- Main text **Figure 3**, the emitting base and its coverage
+- **Figure S7**, the 1,000 draw sensitivity distribution
+- **Table S1 Panel A**, the reduced form calibration
+
+Those items are also flagged in the manuscript. Theta was
+calibrated to a 1.60 per cent headline and the corrected headline is 3.03 per
+cent. 
+
+---
+
+## 2. Layout
+
+```
+REEP_Bangladesh_Green_Industry_Diagnostic_Replication/
+├── README.md                 this file
+├── requirements.txt          Python dependencies with pinned versions
+├── run_all.sh                runs the whole pipeline in order
+├── code/
+│   ├── bd_data.py            benchmark SAM, switches, elasticities, emission factors
+│   ├── bd_calib.py           Parts 3 to 11, SAM check, trade backout, exogenous paths
+│   ├── bd_model.py           229 equation system, CES/CET calibration, solver wrapper
+│   ├── bd_bench.py           benchmark replication, writes bench.npy
+│   ├── bd_run.py             BASE and GREEN trajectories, 2020 to 2050
+│   ├── bd_diag.py            switch sensitivity, emissions composition, closure drift
+│   ├── bd_linkage.py         linkage tables and the propagation index, no solve needed
+│   └── make_figures.py       Figures S4, S5, S6
+├── gams/
+│   └── GAMS_Syntax_BD_v4_CarbonPrice.gms    the model source of record
+├── docs/
+│   └── CGE_reconciliation_note.md           v6 to v7 reconciliation, four blocking issues
+└── output/                   everything generated lands here
+```
+
+---
+
+## 3. The two routes
+
+### 3.1 GAMS, the source of record
+
+`gams/GAMS_Syntax_BD_v4_CarbonPrice.gms` is the model that produced the
+published results. It is a constrained nonlinear system solved with CONOPT.
+Requires GAMS 25.0.1 or later with a CONOPT licence.
+
+```bash
+cd gams
+gams GAMS_Syntax_BD_v4_CarbonPrice.gms
+```
+
+The source carries its own abort checks. It stops if the SAM row or column
+residual exceeds 1, or if the benchmark fails to replicate to 1e-5.
+
+### 3.2 Python, a line by line reimplementation
+
+The `.gms` file ships as source only. No `.lst`, no GDX, and no solve output was
+archived with it. The Python code in `code/` is a line by line reimplementation
+solved with a nonlinear root finder. It exists so the results can be inspected,
+audited, and regenerated without a GAMS licence.
+
+**It is a check on the source, not a substitute for it.** The benchmark
+replicates to 2e-15, which is strong evidence the reimplementation is faithful.
+It is not proof that CONOPT lands on the same root. Use Python route if GAMS 
+license are not available with reader.
+
+---
+
+## 4. Running the Python route
+
+```bash
+pip install -r requirements.txt
+bash run_all.sh
+```
+
+Or step by step, from the repository root:
+
+```bash
+python code/bd_calib.py     # SAM check, trade backout, exogenous paths
+python code/bd_bench.py     # benchmark replication -> output/bench.npy
+python code/bd_run.py       # BASE and GREEN -> output/bd_macro.csv, bd_sectoral.csv
+python code/bd_linkage.py   # linkage tables and propagation index
+python code/make_figures.py # Figures S4, S5, S6
+python code/bd_diag.py      # optional, switch sensitivity and diagnostics
+```
+
+Order matters. `bd_bench.py` must run before `bd_run.py` and `bd_diag.py`.
+`bd_run.py` must run before `make_figures.py`. `bd_linkage.py` is independent of
+all of them and needs no solve.
+
+Runtime is a few minutes on a laptop. `bd_diag.py` is the slowest because it
+solves five full configurations.
+
+---
+
+## 5. Verification checks
+
+Reported by `bd_bench.py` and `bd_calib.py`. Reproduce these before trusting any
+downstream number.
+
+| Check | Expected | Source abort threshold |
+| --- | --- | --- |
+| System square | 229 equations, 229 free variables | must hold |
+| SAM row residual | 0.14 | 1.0 |
+| SAM column residual | 0.03 | 1.0 |
+| Benchmark replication, max abs(X/X0 − 1) | 2.0e-15 | 1e-5 |
+| Solves converged | 14 of 14 | must hold |
+| Max equation residual across all solves | 2.1e-11 | must hold |
+
+Headline results, from `output/bd_macro.csv`:
+
+| Quantity | Value |
+| --- | --- |
+| 2050 emissions reduction, GREEN vs BASE | 3.026 % |
+| 2050 real GDP deviation | −0.057 % |
+| 2050 consumption deviation | +0.746 % |
+| 2050 investment deviation | −1.543 % |
+| BASE real GDP growth, 2020 to 2050 | 4.556 % per year |
+| BASE emissions 2050 / 2020 | 3.624× |
+
+---
+
+## 6. The benchmark social accounting matrix
+
+The matrix is 12 by 12 and is embedded in `code/bd_data.py`. It is not an
+official statistical product [offficial SAM 2017 updated to 2020 for the study.
+
+**Construction.** The base structure derives from the 2017 Bangladesh input
+output framework. It is updated to a 2020 benchmark in two steps. Sector totals,
+factor payments, and final demand were rebalanced against the 2020 national
+accounts. Sector level control totals, the labour and capital split, and the
+trade vector were then reconciled against 2020 Bangladesh Bureau of Statistics
+data.
+
+**Units.** All entries are in millions of constant 2020 US dollars. This is the
+unit the model source reads. Billion figures in the manuscript are these
+millions divided by one thousand, so 373,900 million and 373.9 billion are the
+same number. No rescaling is applied anywhere in the model.
+
+**Dimension.** The first draft used an 11 by 11 matrix with `Gar` omitted. That
+matrix is superseded and appears nowhere in this package. The latest version uses
+12 by 12 matrix.
+
+**Accounts.** `Agr` agriculture, forestry, fishery. `Pet` petroleum products.
+`Gar` textiles and wearing apparel. `Eis` energy intensive manufacturing. `Col`
+coal products. `Oil` fossil fuel extraction. `Trn` transport. `Gas` gas supply.
+`Ely_N` renewable and nuclear electricity. `Ely` conventional electricity. `Con`
+construction. `Ser` services.
+
+**Derived accounts.** Four of the twelve are proportional scalings. `Eis` scales
+`Gar` at 1.157. `Oil` scales `Col` at 1.70. `Ely_N` and `Ely` scale a common
+energy supply account with `Gas`. The matrix therefore carries eight
+independently estimated production structures. Linkage measures are reported at
+eight structures for this reason, in `bd_linkage.py` and in Supplementary Note
+S3.
+
+---
+
+## 7. Known issues carried into this version
+
+Set out in full in `docs/CGE_reconciliation_note.md` and in Supplementary Note
+S9. In short:
+
+1. **Carbon tax unit.** `CARBTAX = CO2EF × CARBPRICE × CO2_CARB` is a
+   specific tax but enters `EQPINTAGG` as ad valorem. The 2050 applied rate is
+   687 per cent on gas and 1,347 per cent on fossil fuel extraction. A
+   \$20.25/tCO2 price and a 687 per cent levy are not the same object. Highest
+   priority to resolve. It does not flip the sign, because the applied levy is
+   larger than intended and the emissions response is still small.
+2. **Emissions base is 98.7 per cent gas.** `Pet` and `Ely` both carry a zero
+   coefficient. An electricity coefficient would materially change the
+   propagation reading.
+3. **Reconstructed trade.** `MAXTRADESCALE` is 6,143, against a source warning
+   threshold of 50. The largest export flow in the model is synthetic.
+4. **Closure drift.** `SFCLOSE = 0` holds foreign saving at a constant nominal
+   level while the economy grows fourfold. The investment share of output rises
+   from 18.6 to 32.6 per cent as an artefact.
+5. **TFP growth.** `GROWTHTFP = 0`, with an inline source comment
+   reading "0.010 to 0.015". Adopting a positive value changes every number
+   in Table 2. 
+6. **No energy nest.** Intermediate demand is Leontief in an aggregate
+   composite, so a carbon price shifts the level of intermediate use but not its
+   fuel composition. This is why Figure S4 reports energy inputs at delivered
+   prices rather than a physical intensity. Physical intensity per unit of output
+   is fixed by construction.
+
+---
+
+## 8. Environment
+
+Developed and tested on Python 3.12 with the versions in `requirements.txt`.
+The GAMS route requires GAMS 25.0.1 or later and a CONOPT licence.
+
+## 9. Citation and contact
+
+Cite the article. For questions about the package, contact the corresponding
+author.
